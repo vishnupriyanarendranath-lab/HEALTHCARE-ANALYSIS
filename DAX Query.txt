@@ -1,0 +1,117 @@
+ -- === EXECUTIVE ===
+Total Patients = DISTINCTCOUNT(DimPatient[PatientID])
+
+Total Appointments = COUNTROWS(FactAppointments)
+
+Appointments Today = 
+CALCULATE(
+    COUNTROWS(FactAppointments),
+    FactAppointments[DateKey] = VALUE(FORMAT(TODAY(), "YYYYMMDD"))
+)
+
+Total Revenue = SUM(FactBilling[TotalAmount])
+
+Average Waiting Time = AVERAGE(FactAppointments[WaitingTimeMinutes])
+
+No Show Rate = 
+DIVIDE(
+    CALCULATE(COUNTROWS(FactAppointments), FactAppointments[Status] = "No Show"),
+    COUNTROWS(FactAppointments)
+)
+
+Cancellation Rate = 
+DIVIDE(
+    CALCULATE(COUNTROWS(FactAppointments), FactAppointments[Status] = "Cancelled"),
+    COUNTROWS(FactAppointments)
+)
+
+-- === PATIENT ===
+New Patients = 
+CALCULATE(
+    DISTINCTCOUNT(DimPatient[PatientID]),
+    DimPatient[RegistrationDate].[Year] = YEAR(TODAY())
+)
+
+Avg Patient Age = AVERAGE(DimPatient[Age])
+
+-- === DOCTOR ===
+Patients per Doctor = 
+DIVIDE(DISTINCTCOUNT(FactAppointments[PatientKey]), DISTINCTCOUNT(FactAppointments[DoctorKey]))
+
+Avg Consultation Duration = AVERAGE(FactAppointments[ConsultationDuration])
+
+-- === REVENUE ===
+Insurance Revenue = 
+CALCULATE(SUM(FactBilling[TotalAmount]), FactBilling[PaymentMode] = "Insurance")
+
+Self Pay Revenue = 
+CALCULATE(SUM(FactBilling[TotalAmount]), FactBilling[PaymentMode] <> "Insurance")
+
+Revenue MTD = TOTALMTD(SUM(FactBilling[TotalAmount]), DimDate[FullDate])
+
+Revenue Growth % = 
+-- 1. Get the max date safely
+VAR LatestDate = MAX('FactBilling'[BillDate])
+
+-- 2. Calculate Current Month Revenue
+VAR CurrentMonthRev = 
+    CALCULATE(
+        [Total Revenue],
+        DATESMTD('DimDate'[FullDate])
+    )
+
+-- 3. Calculate Previous Month Revenue using DATEADD
+VAR PreviousMonthRev = 
+    CALCULATE(
+        [Total Revenue],
+        DATEADD('DimDate'[FullDate], -1, MONTH)
+    )
+
+-- 4. Calculate Growth Rate Safely
+RETURN
+IF(
+    ISBLANK(PreviousMonthRev) || PreviousMonthRev = 0,
+    BLANK(),
+    DIVIDE(CurrentMonthRev - PreviousMonthRev, PreviousMonthRev)
+)
+-- === LABORATORY ===
+Total Lab Tests = COUNTROWS(FactLaboratory)
+
+Positive Result Rate = 
+DIVIDE(
+    CALCULATE(COUNTROWS(FactLaboratory), FactLaboratory[ResultStatus] = "Abnormal"),
+    COUNTROWS(FactLaboratory)
+)
+
+Avg Turnaround Minutes = AVERAGE(FactLaboratory[TurnaroundMinutes])
+
+-- === INSURANCE ===
+Total Claims = DISTINCTCOUNT(DimInsurance[InsuranceID])
+
+Claims Approved Rate = 
+DIVIDE(
+    CALCULATE(COUNTROWS(DimInsurance), DimInsurance[ClaimStatus] = "Approved"),
+    COUNTROWS(DimInsurance)
+)
+
+Avg Claim Value = AVERAGE(DimInsurance[ClaimAmount])
+
+First Time Patient Count = 
+CALCULATE(
+    COUNTROWS(
+        FILTER(
+            VALUES(FactAppointments[PatientKey]),
+            CALCULATE(COUNT(FactAppointments[AppointmentID])) = 1
+        )
+    )
+)
+
+Revisited Patient Count = 
+CALCULATE(
+    COUNTROWS(
+        FILTER(
+            VALUES(FactAppointments[PatientKey]),
+            CALCULATE(COUNT(FactAppointments[AppointmentID])) > 1
+        )
+    )
+)
